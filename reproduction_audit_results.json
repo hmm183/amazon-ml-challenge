@@ -1,0 +1,30 @@
+{
+  "BLOCKING_TOP_K": 25,
+  "train_entities": 375,
+  "val_entities": 125,
+  "cand_pairs_train": 9375,
+  "cand_pairs_val": 3125,
+  "pos_pairs_train": 1339,
+  "neg_pairs_train": 8036,
+  "blocking_recall": 1.0,
+  "selected_threshold": 0.33999999999999997,
+  "runtime_seconds": 4.55189750000136,
+  "peak_ram_mb": 255.61328125,
+  "repo_reported_macro_f05": 0.9838588720862885,
+  "repo_val_precision": 0.9896158463385354,
+  "repo_val_recall": 0.9728891556622649,
+  "repo_singleton_accuracy": 1.0,
+  "independent_metrics": {
+    "n_entities": 125,
+    "n_singletons": 6,
+    "singleton_pct": 4.8,
+    "singleton_accuracy": 1.0,
+    "total_true_links": 443,
+    "total_predicted_links": 438,
+    "total_correct_links": 431,
+    "macro_precision": 0.9901142857142856,
+    "macro_recall": 0.9741904761904763,
+    "macro_f05": 0.9838588720862883
+  },
+  "score_difference": 2.220446049250313e-16
+}

@@ -37,9 +37,9 @@ LEGAL_SUFFIXES = (
 NOISE_WORDS = r"\b(null|none|na|n/a)\b"
 
 # Blocking hyperparameters
-BLOCKING_TOP_K = 25
-TFIDF_MIN_COSINE = 0.12
-TFIDF_MAX_DF = 0.40
+BLOCKING_TOP_K = 30
+TFIDF_MIN_COSINE = 0.10
+TFIDF_MAX_DF = 0.45
 TFIDF_MIN_DF = 2
 
 # Model hyperparameters
@@ -47,13 +47,13 @@ LGBM_PARAMS = {
     "objective": "binary",
     "metric": "binary_logloss",
     "boosting_type": "gbdt",
-    "learning_rate": 0.03,
-    "num_leaves": 45,
-    "max_depth": 8,
-    "min_child_samples": 15,
-    "subsample": 0.80,
-    "colsample_bytree": 0.80,
-    "n_estimators": 600,
+    "learning_rate": 0.035,
+    "num_leaves": 95,
+    "max_depth": 11,
+    "min_child_samples": 20,
+    "subsample": 0.85,
+    "colsample_bytree": 0.85,
+    "n_estimators": 850,
     "random_state": 42,
     "verbose": -1,
     "n_jobs": -1

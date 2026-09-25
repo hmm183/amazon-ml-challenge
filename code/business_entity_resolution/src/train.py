@@ -7,28 +7,7 @@ import polars as pl
 import lightgbm as lgb
 from .config import LGBM_PARAMS
 from .evaluate import compute_macro_f05
-
-FEATURE_COLUMNS = [
-    "blocking_score",
-    "name_wratio",
-    "name_token_sort",
-    "name_token_set",
-    "addr_wratio",
-    "addr_token_set",
-    "name_jaccard",
-    "addr_jaccard",
-    "digit_overlap",
-    "exact_name",
-    "first_token_match",
-    "postal_match",
-    "name_len_diff",
-    "name_substring",
-    "common_tokens",
-    "prefix_ratio",
-    "addr_first_match",
-    "composite_sim",
-    "is_source2"
-]
+from .features import FEATURE_COLUMNS
 
 def label_candidate_features(
     feature_df: pl.DataFrame,
@@ -50,9 +29,9 @@ def train_lightgbm_model(
     train_features_df: pl.DataFrame,
     val_features_df: pl.DataFrame = None,
     custom_params: dict = None
-) -> Tuple[lgb.LGBMClassifier, List[float]]:
+) -> lgb.LGBMClassifier:
     """
-    Trains a LightGBM classifier with class weights to emphasize precision.
+    Trains a high-capacity LightGBM classifier with early stopping.
     """
     params = LGBM_PARAMS.copy()
     if custom_params:
@@ -61,10 +40,9 @@ def train_lightgbm_model(
     X_train = train_features_df.select(FEATURE_COLUMNS).to_numpy()
     y_train = train_features_df["label"].to_numpy()
 
-    # Calculate negative/positive ratio
     n_pos = np.sum(y_train == 1)
     n_neg = np.sum(y_train == 0)
-    print(f"[*] Training LightGBM on {len(y_train)} pairs (Pos: {n_pos}, Neg: {n_neg})")
+    print(f"[*] Training LightGBM on {len(y_train):,} pairs (Pos: {n_pos:,}, Neg: {n_neg:,})")
 
     model = lgb.LGBMClassifier(**params)
 
@@ -78,11 +56,11 @@ def train_lightgbm_model(
         X_train,
         y_train,
         eval_set=eval_set,
-        callbacks=[lgb.early_stopping(stopping_rounds=30, verbose=False)] if eval_set else None
+        callbacks=[lgb.early_stopping(stopping_rounds=35, verbose=False)] if eval_set else None
     )
 
     importances = model.feature_importances_
-    for col, imp in sorted(zip(FEATURE_COLUMNS, importances), key=lambda x: x[1], reverse=True):
+    for col, imp in sorted(zip(FEATURE_COLUMNS, importances), key=lambda x: x[1], reverse=True)[:10]:
         print(f"    Feature {col:<20}: {imp}")
 
     return model
@@ -92,7 +70,7 @@ def optimize_macro_f05_threshold(
     val_features_df: pl.DataFrame,
     gt_dict: Dict[str, Set[str]],
     all_s1_ids: Set[str],
-    threshold_range: np.ndarray = np.linspace(0.20, 0.85, 66)
+    threshold_range: np.ndarray = np.linspace(0.30, 0.80, 51)
 ) -> Tuple[float, float, Dict]:
     """
     Simulates entity-level match predictions across a grid of probability thresholds

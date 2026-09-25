@@ -1,0 +1,223 @@
+{
+  "dataset_audit": [
+    {
+      "name": "Train S1",
+      "path": "student_resource/dataset\\train\\train_source1.tsv",
+      "size_mb": 200.33808994293213,
+      "rows": 2206821,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "unique_ids": 2206821,
+      "missing_pct": 0.0,
+      "country_dist": [
+        {
+          "country": "US",
+          "count": 1323633
+        },
+        {
+          "country": "India",
+          "count": 883188
+        }
+      ]
+    },
+    {
+      "name": "Train S2",
+      "path": "student_resource/dataset\\train\\train_source2.tsv",
+      "size_mb": 466.63426208496094,
+      "rows": 5034616,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "unique_ids": 5034616,
+      "missing_pct": 0.8390262534421692,
+      "country_dist": [
+        {
+          "country": "US",
+          "count": 3016817
+        },
+        {
+          "country": "India",
+          "count": 2017799
+        }
+      ]
+    },
+    {
+      "name": "Train S3",
+      "path": "student_resource/dataset\\train\\train_source3.tsv",
+      "size_mb": 480.3711290359497,
+      "rows": 5285603,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "unique_ids": 5285603,
+      "missing_pct": 0.8320526532166719,
+      "country_dist": [
+        {
+          "country": "India",
+          "count": 2115547
+        },
+        {
+          "country": "US",
+          "count": 3170056
+        }
+      ]
+    },
+    {
+      "name": "Ground Truth",
+      "path": "student_resource/dataset\\train\\train_ground_truth.tsv",
+      "size_mb": 121.13149929046631,
+      "rows": 2206821,
+      "columns": [
+        "source1_entity_id",
+        "matched_entity_ids"
+      ],
+      "dtypes": [
+        "String",
+        "String"
+      ],
+      "unique_ids": 2206821,
+      "missing_pct": 2.792410440176163
+    },
+    {
+      "name": "Test S1",
+      "path": "student_resource/dataset\\test\\test_source1.tsv",
+      "size_mb": 166.9140682220459,
+      "rows": 1732544,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "unique_ids": 1732544,
+      "missing_pct": 0.0,
+      "country_dist": [
+        {
+          "country": "US",
+          "count": 663106
+        },
+        {
+          "country": "India",
+          "count": 809986
+        },
+        {
+          "country": "France",
+          "count": 259452
+        }
+      ]
+    },
+    {
+      "name": "Test S2",
+      "path": "student_resource/dataset\\test\\test_source2.tsv",
+      "size_mb": 485.855504989624,
+      "rows": 4887273,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "unique_ids": 4887273,
+      "missing_pct": 0.6619642487743165,
+      "country_dist": [
+        {
+          "country": "France",
+          "count": 703378
+        },
+        {
+          "country": "India",
+          "count": 2312565
+        },
+        {
+          "country": "US",
+          "count": 1871330
+        }
+      ]
+    },
+    {
+      "name": "Test S3",
+      "path": "student_resource/dataset\\test\\test_source3.tsv",
+      "size_mb": 482.5618476867676,
+      "rows": 5082316,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "dtypes": [
+        "String",
+        "String",
+        "String",
+        "String"
+      ],
+      "unique_ids": 5082316,
+      "missing_pct": 0.6694684077101857,
+      "country_dist": [
+        {
+          "country": "France",
+          "count": 731615
+        },
+        {
+          "country": "India",
+          "count": 2405000
+        },
+        {
+          "country": "US",
+          "count": 1945701
+        }
+      ]
+    }
+  ],
+  "ground_truth_stats": {
+    "total_s1_entities": 2206821,
+    "total_true_links": 7638365,
+    "singletons": 123247,
+    "singleton_pct": 5.584820880352326,
+    "mean_matches": 3.4612526344456573,
+    "median_matches": 3.0,
+    "max_matches": 11,
+    "min_matches": 0,
+    "p95_matches": 6.0
+  }
+}

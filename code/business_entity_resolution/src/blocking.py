@@ -136,7 +136,6 @@ def run_blocking(
     Partitions by country (US, India, France) and runs blocking independently for each.
     Combines S2 and S3 candidate sources.
     """
-    df_s23 = pl.concat([df_s2, df_s3], how="vertical_relaxed")
     countries = df_s1["country"].unique().to_list()
 
     all_cands = []
@@ -144,10 +143,13 @@ def run_blocking(
         if country is None:
             continue
         sub_s1 = df_s1.filter(pl.col("country") == country)
-        sub_s23 = df_s23.filter(pl.col("country") == country)
+        sub_s2 = df_s2.filter(pl.col("country") == country)
+        sub_s3 = df_s3.filter(pl.col("country") == country)
 
-        country_cands = block_country_partition(sub_s1, sub_s23, top_k=top_k)
-        all_cands.append(country_cands)
+        # Dual-source candidate allocation: ensures S3 candidates are never crowded out by S2
+        cands_s2 = block_country_partition(sub_s1, sub_s2, top_k=top_k)
+        cands_s3 = block_country_partition(sub_s1, sub_s3, top_k=top_k)
+        all_cands.extend([cands_s2, cands_s3])
 
     if all_cands:
         return pl.concat(all_cands, how="vertical")

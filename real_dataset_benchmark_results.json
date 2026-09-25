@@ -1,0 +1,14 @@
+{
+  "train_s1_entities": 1500,
+  "val_s1_entities": 500,
+  "s2_candidate_pool": 253238,
+  "s3_candidate_pool": 253418,
+  "total_candidate_pool": 506656,
+  "blocking_recall": 0.9799888827126181,
+  "macro_f05": 0.9576847236108629,
+  "precision": 0.9763373015873017,
+  "recall": 0.9176023809523816,
+  "singleton_accuracy": 0.9583333333333334,
+  "optimal_threshold": 0.6499999999999999,
+  "runtime_seconds": 55.90722190000815
+}

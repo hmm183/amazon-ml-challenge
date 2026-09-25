@@ -1,21 +1,53 @@
 """
 Advanced Pairwise Feature Engineering Module.
-Extracts 20+ fine-grained similarity signals between candidate pairs:
-token sets, weighted edit distances, numeric digit overlaps, substring containment,
-address component anchors, and composite semantic scores.
+Extracts 25+ fine-grained similarity signals between candidate pairs:
+token sets, weighted edit distances, transliteration distances,
+core brand exact matches, qualifier conflict penalties, unit number mismatches,
+address component anchors, and group/rank-aware features.
 """
 import re
 from typing import List, Set, Tuple
 import numpy as np
 import polars as pl
-from rapidfuzz import fuzz
+from rapidfuzz import fuzz, distance
 
 DIGIT_RE = re.compile(r"\b\d+\b")
+UNIT_RE = re.compile(r"\b\d+[a-z]?\b", re.IGNORECASE)
+
+COMMON_WORDS = {
+    "group", "holdings", "trust", "enterprises", "services", "solutions",
+    "associates", "industries", "international", "global", "national",
+    "india", "bharat", "american", "usa", "us", "corp", "co", "ltd", "pvt", "llc", "inc", "private", "limited"
+}
+
+QUALIFIER_WORDS = {
+    "motors", "tech", "technology", "technologies", "infra", "infrastructure",
+    "agro", "agri", "foods", "hospitality", "pharma", "pharmaceuticals",
+    "logistics", "retail", "chemicals", "textiles", "energy", "power",
+    "finance", "capital", "ventures", "systems", "consulting", "software",
+    "engineering", "metals", "minerals", "properties", "realty", "builders",
+    "church", "school", "academy", "hospital", "clinic", "lab", "laboratories"
+}
+
+ORDINALS = {
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth",
+    "1st", "2nd", "3rd", "4th", "5th", "one", "two", "three", "four"
+}
 
 def extract_digit_set(text: str) -> Set[str]:
     if not text:
         return set()
     return set(DIGIT_RE.findall(text))
+
+def extract_units(addr: str) -> Set[str]:
+    if not addr:
+        return set()
+    return set(UNIT_RE.findall(addr.lower()))
+
+def extract_core_tokens(name: str) -> Set[str]:
+    if not name:
+        return set()
+    return {w for w in re.findall(r"[a-z0-9]+", name.lower()) if w not in COMMON_WORDS}
 
 def jaccard_set(s1: Set[str], s2: Set[str]) -> float:
     if not s1 or not s2:
@@ -31,6 +63,33 @@ def common_prefix_len(s1: str, s2: str) -> int:
         idx += 1
     return idx
 
+FEATURE_COLUMNS = [
+    "blocking_score",
+    "name_wratio",
+    "name_tset",
+    "name_tsort",
+    "name_jw",
+    "tname_wr",
+    "tname_tset",
+    "addr_wratio",
+    "addr_tset",
+    "addr_jw",
+    "brand_exact",
+    "extra_qualifier",
+    "dist_jacc",
+    "exact_name",
+    "first_tok",
+    "unit_mismatch",
+    "post_match",
+    "is_s2",
+    "composite_sim",
+    "s1_max_sim",
+    "s1_mean_sim",
+    "cand_rank",
+    "margin_to_best",
+    "is_top3"
+]
+
 def compute_pairwise_features(
     cand_pairs_df: pl.DataFrame,
     df_s1: pl.DataFrame,
@@ -43,151 +102,165 @@ def compute_pairwise_features(
     if len(cand_pairs_df) == 0:
         return pl.DataFrame()
 
-    # 1. Join candidate pairs with S1 and S23
-    s1_cols = df_s1.select([
+    # Columns to select from S1 and S23
+    s1_has_translit = "translit_name" in df_s1.columns
+    s23_has_translit = "translit_name" in df_s23.columns
+
+    s1_select = [
         pl.col("entity_id").alias("s1_id"),
         pl.col("clean_name").alias("s1_name"),
         pl.col("clean_addr").alias("s1_addr"),
-        pl.col("first_token").alias("s1_first"),
         pl.col("postal_code").alias("s1_post")
-    ])
+    ]
+    if s1_has_translit:
+        s1_select.append(pl.col("translit_name").alias("s1_tname"))
+    else:
+        s1_select.append(pl.col("clean_name").alias("s1_tname"))
 
-    s23_cols = df_s23.select([
+    s23_select = [
         pl.col("entity_id").alias("s23_id"),
         pl.col("clean_name").alias("s23_name"),
         pl.col("clean_addr").alias("s23_addr"),
-        pl.col("first_token").alias("s23_first"),
         pl.col("postal_code").alias("s23_post")
-    ])
+    ]
+    if s23_has_translit:
+        s23_select.append(pl.col("translit_name").alias("s23_tname"))
+    else:
+        s23_select.append(pl.col("clean_name").alias("s23_tname"))
 
     merged = (
         cand_pairs_df
-        .join(s1_cols, left_on="source1_entity_id", right_on="s1_id", how="inner")
-        .join(s23_cols, left_on="candidate_entity_id", right_on="s23_id", how="inner")
+        .join(df_s1.select(s1_select), left_on="source1_entity_id", right_on="s1_id", how="inner")
+        .join(df_s23.select(s23_select), left_on="candidate_entity_id", right_on="s23_id", how="inner")
     )
 
-    n1_list = merged["s1_name"].to_list()
-    n2_list = merged["s23_name"].to_list()
-    a1_list = merged["s1_addr"].to_list()
-    a2_list = merged["s23_addr"].to_list()
-
-    f1_list = merged["s1_first"].to_list()
-    f2_list = merged["s23_first"].to_list()
-    p1_list = merged["s1_post"].to_list()
-    p2_list = merged["s23_post"].to_list()
+    n1_l = merged["s1_name"].to_list()
+    n2_l = merged["s23_name"].to_list()
+    a1_l = merged["s1_addr"].to_list()
+    a2_l = merged["s23_addr"].to_list()
+    tn1_l = merged["s1_tname"].to_list()
+    tn2_l = merged["s23_tname"].to_list()
+    p1_l = merged["s1_post"].to_list()
+    p2_l = merged["s23_post"].to_list()
     cand_ids = merged["candidate_entity_id"].to_list()
 
     N = len(merged)
-    name_wratio = np.zeros(N, dtype=np.float32)
-    name_token_sort = np.zeros(N, dtype=np.float32)
-    name_token_set = np.zeros(N, dtype=np.float32)
-    addr_wratio = np.zeros(N, dtype=np.float32)
-    addr_token_set = np.zeros(N, dtype=np.float32)
-    name_jaccard = np.zeros(N, dtype=np.float32)
-    addr_jaccard = np.zeros(N, dtype=np.float32)
-    digit_overlap = np.zeros(N, dtype=np.float32)
+    name_wr = np.zeros(N, dtype=np.float32)
+    name_tset = np.zeros(N, dtype=np.float32)
+    name_tsort = np.zeros(N, dtype=np.float32)
+    name_jw = np.zeros(N, dtype=np.float32)
+    
+    tname_wr = np.zeros(N, dtype=np.float32)
+    tname_tset = np.zeros(N, dtype=np.float32)
+    
+    addr_wr = np.zeros(N, dtype=np.float32)
+    addr_tset = np.zeros(N, dtype=np.float32)
+    addr_jw = np.zeros(N, dtype=np.float32)
+    
+    brand_exact = np.zeros(N, dtype=np.float32)
+    extra_qualifier = np.zeros(N, dtype=np.float32)
+    dist_jacc = np.zeros(N, dtype=np.float32)
     exact_name = np.zeros(N, dtype=np.float32)
-    first_token_match = np.zeros(N, dtype=np.float32)
-    postal_match = np.zeros(N, dtype=np.float32)
-    name_len_diff = np.zeros(N, dtype=np.float32)
-
-    # New discriminative features
-    name_substring = np.zeros(N, dtype=np.float32)
-    common_tokens = np.zeros(N, dtype=np.float32)
-    prefix_ratio = np.zeros(N, dtype=np.float32)
-    addr_first_match = np.zeros(N, dtype=np.float32)
-    composite_sim = np.zeros(N, dtype=np.float32)
-    is_source2 = np.zeros(N, dtype=np.float32)
+    first_tok = np.zeros(N, dtype=np.float32)
+    unit_mismatch = np.zeros(N, dtype=np.float32)
+    post_match = np.zeros(N, dtype=np.float32)
+    is_s2 = np.zeros(N, dtype=np.float32)
 
     for i in range(N):
-        n1, n2 = n1_list[i], n2_list[i]
-        a1, a2 = a1_list[i], a2_list[i]
+        n1, n2 = n1_l[i], n2_l[i]
+        a1, a2 = a1_l[i], a2_l[i]
+        tn1, tn2 = tn1_l[i], tn2_l[i]
 
-        # Name string distances
-        wr = fuzz.WRatio(n1, n2) / 100.0
-        ts = fuzz.token_sort_ratio(n1, n2) / 100.0
-        tset = fuzz.token_set_ratio(n1, n2) / 100.0
-        name_wratio[i] = wr
-        name_token_sort[i] = ts
-        name_token_set[i] = tset
+        # Standard Name similarities
+        name_wr[i] = fuzz.WRatio(n1, n2) / 100.0
+        name_tset[i] = fuzz.token_set_ratio(n1, n2) / 100.0
+        name_tsort[i] = fuzz.token_sort_ratio(n1, n2) / 100.0
+        name_jw[i] = distance.JaroWinkler.similarity(n1, n2)
 
-        # Address string distances
-        awr = fuzz.WRatio(a1, a2) / 100.0
-        atset = fuzz.token_set_ratio(a1, a2) / 100.0
-        addr_wratio[i] = awr
-        addr_token_set[i] = atset
+        # Transliterated Cross-Script similarities
+        twr = fuzz.WRatio(tn1, tn2) / 100.0
+        ttset = fuzz.token_set_ratio(tn1, tn2) / 100.0
+        tname_wr[i] = max(name_wr[i], twr)
+        tname_tset[i] = max(name_tset[i], ttset)
 
-        # Token set jaccard
-        tokens1, tokens2 = set(n1.split()), set(n2.split())
-        inter_tokens = len(tokens1 & tokens2)
-        name_jaccard[i] = inter_tokens / len(tokens1 | tokens2) if (tokens1 or tokens2) else 0.0
-        common_tokens[i] = float(inter_tokens)
+        # Address similarities
+        addr_wr[i] = fuzz.WRatio(a1, a2) / 100.0
+        addr_tset[i] = fuzz.token_set_ratio(a1, a2) / 100.0
+        addr_jw[i] = distance.JaroWinkler.similarity(a1, a2)
 
-        addr_t1, addr_t2 = set(a1.split()), set(a2.split())
-        addr_jaccard[i] = jaccard_set(addr_t1, addr_t2)
+        # Core Brand Exact and Discriminators
+        core1 = extract_core_tokens(n1) or extract_core_tokens(tn1)
+        core2 = extract_core_tokens(n2) or extract_core_tokens(tn2)
+        if core1 and core2:
+            if core1 == core2:
+                brand_exact[i] = 1.0
+            diff1 = core1 - core2
+            diff2 = core2 - core1
+            if (diff1 & QUALIFIER_WORDS) or (diff2 & QUALIFIER_WORDS):
+                extra_qualifier[i] = -1.0
+            elif (diff1 & ORDINALS) or (diff2 & ORDINALS):
+                extra_qualifier[i] = -1.0
+            inter = len(core1 & core2)
+            union = len(core1 | core2)
+            dist_jacc[i] = inter / union if union > 0 else 0.0
 
-        # Numbers / digits overlap
-        d1, d2 = extract_digit_set(a1), extract_digit_set(a2)
-        digit_overlap[i] = jaccard_set(d1, d2)
+        exact_name[i] = 1.0 if (n1 and n1 == n2) or (tn1 and tn1 == tn2) else 0.0
+        toks1, toks2 = n1.split(), n2.split()
+        if toks1 and toks2 and toks1[0] == toks2[0]:
+            first_tok[i] = 1.0
+        elif tn1 and tn2 and tn1.split() and tn2.split() and tn1.split()[0] == tn2.split()[0]:
+            first_tok[i] = 1.0
 
-        # Exact name & first token
-        exact_name[i] = 1.0 if (n1 == n2 and len(n1) > 0) else 0.0
-        first_token_match[i] = 1.0 if (f1_list[i] and f1_list[i] == f2_list[i]) else 0.0
+        # Unit Number Mismatch (detects different units in same complex)
+        u1, u2 = extract_units(a1), extract_units(a2)
+        if u1 and u2:
+            if u1 == u2:
+                unit_mismatch[i] = 1.0
+            elif u1 & u2:
+                unit_mismatch[i] = 0.5
+            else:
+                unit_mismatch[i] = -1.0
 
-        # Substring containment
-        if n1 and n2 and (n1 in n2 or n2 in n1):
-            name_substring[i] = 1.0
+        # Postal match
+        p1, p2 = p1_l[i], p2_l[i]
+        if p1 and p2:
+            post_match[i] = 1.0 if p1 == p2 else -1.0
 
-        # Prefix ratio
-        if n1 and n2:
-            min_l = min(len(n1), len(n2))
-            prefix_ratio[i] = common_prefix_len(n1, n2) / min_l if min_l > 0 else 0.0
+        is_s2[i] = 1.0 if cand_ids[i].startswith("S2-") else 0.0
 
-        # Address first word match (often street number or main word)
-        a1_first = a1.split()[0] if a1 else ""
-        a2_first = a2.split()[0] if a2 else ""
-        addr_first_match[i] = 1.0 if (a1_first and a1_first == a2_first) else 0.0
-
-        # Composite score
-        composite_sim[i] = 0.55 * ts + 0.45 * atset
-
-        # Source indicator
-        is_source2[i] = 1.0 if cand_ids[i].startswith("S2-") else 0.0
-
-        # Postal match flag
-        post1, post2 = p1_list[i], p2_list[i]
-        if post1 and post2:
-            postal_match[i] = 1.0 if post1 == post2 else -1.0
-        else:
-            postal_match[i] = 0.0
-
-        # Length difference
-        max_l = max(len(n1), len(n2))
-        name_len_diff[i] = abs(len(n1) - len(n2)) / max_l if max_l > 0 else 0.0
-
-    feature_df = merged.select([
+    df_out = merged.select([
         "source1_entity_id",
         "candidate_entity_id",
         "blocking_score"
     ]).with_columns([
-        pl.Series("name_wratio", name_wratio),
-        pl.Series("name_token_sort", name_token_sort),
-        pl.Series("name_token_set", name_token_set),
-        pl.Series("addr_wratio", addr_wratio),
-        pl.Series("addr_token_set", addr_token_set),
-        pl.Series("name_jaccard", name_jaccard),
-        pl.Series("addr_jaccard", addr_jaccard),
-        pl.Series("digit_overlap", digit_overlap),
+        pl.Series("name_wratio", name_wr),
+        pl.Series("name_tset", name_tset),
+        pl.Series("name_tsort", name_tsort),
+        pl.Series("name_jw", name_jw),
+        pl.Series("tname_wr", tname_wr),
+        pl.Series("tname_tset", tname_tset),
+        pl.Series("addr_wratio", addr_wr),
+        pl.Series("addr_tset", addr_tset),
+        pl.Series("addr_jw", addr_jw),
+        pl.Series("brand_exact", brand_exact),
+        pl.Series("extra_qualifier", extra_qualifier),
+        pl.Series("dist_jacc", dist_jacc),
         pl.Series("exact_name", exact_name),
-        pl.Series("first_token_match", first_token_match),
-        pl.Series("postal_match", postal_match),
-        pl.Series("name_len_diff", name_len_diff),
-        pl.Series("name_substring", name_substring),
-        pl.Series("common_tokens", common_tokens),
-        pl.Series("prefix_ratio", prefix_ratio),
-        pl.Series("addr_first_match", addr_first_match),
-        pl.Series("composite_sim", composite_sim),
-        pl.Series("is_source2", is_source2)
+        pl.Series("first_tok", first_tok),
+        pl.Series("unit_mismatch", unit_mismatch),
+        pl.Series("post_match", post_match),
+        pl.Series("is_s2", is_s2),
+        (0.50 * pl.Series(tname_wr) + 0.35 * pl.Series(addr_tset) + 0.15 * pl.Series(dist_jacc)).alias("composite_sim")
     ])
 
-    return feature_df
+    # Group ranking features within S1 entity
+    df_out = df_out.with_columns([
+        pl.col("composite_sim").max().over("source1_entity_id").alias("s1_max_sim"),
+        pl.col("composite_sim").mean().over("source1_entity_id").alias("s1_mean_sim"),
+        pl.col("composite_sim").rank(descending=True).over("source1_entity_id").alias("cand_rank")
+    ])
+    df_out = df_out.with_columns([
+        (pl.col("composite_sim") - pl.col("s1_max_sim")).alias("margin_to_best"),
+        (pl.col("cand_rank") <= 3).cast(pl.Float32).alias("is_top3")
+    ])
+    return df_out

@@ -6,6 +6,7 @@ noise removal, and country-specific postal code extraction.
 import re
 from unicodedata import normalize
 import polars as pl
+from text_unidecode import unidecode
 from .config import LEGAL_SUFFIXES, NOISE_WORDS
 
 def clean_text_nfc(val: str) -> str:
@@ -13,6 +14,14 @@ def clean_text_nfc(val: str) -> str:
         return ""
     # NFC unifies canonical decomposition accents (e.g. e + accent -> single unicode char)
     return normalize("NFC", str(val).lower()).strip()
+
+def safe_transliterate(val: str) -> str:
+    if not val:
+        return ""
+    try:
+        return unidecode(str(val)).lower().strip()
+    except Exception:
+        return str(val).lower().strip()
 
 def preprocess_dataframe(df_or_path) -> pl.DataFrame:
     """
@@ -77,9 +86,15 @@ def preprocess_dataframe(df_or_path) -> pl.DataFrame:
           .alias("postal_code")
     ])
 
-    # Combined text for TF-IDF
+    # 6. Transliterated text for multi-lingual cross-script matching
     df = df.with_columns([
-        (pl.col("clean_name") + " " + pl.col("clean_addr")).alias("text_full")
+        pl.col("clean_name").map_elements(safe_transliterate, return_dtype=pl.Utf8).alias("translit_name"),
+        pl.col("clean_addr").map_elements(safe_transliterate, return_dtype=pl.Utf8).alias("translit_addr")
+    ])
+
+    # Combined text for TF-IDF (incorporates canonical, transliterated, and address tokens)
+    df = df.with_columns([
+        (pl.col("clean_name") + " " + pl.col("translit_name") + " " + pl.col("clean_addr")).alias("text_full")
     ])
 
     return df
