@@ -1,0 +1,85 @@
+{
+  "challenge": "Amazon ML Challenge 2026 - Business Entity Resolution",
+  "metric": "F_0.5 macro-averaged per Source 1 entity",
+  "files": {
+    "train_source1": {
+      "rows": 2206821,
+      "size_mb": 200.34,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "countries": {
+        "US": "approx 60%",
+        "India": "approx 40%"
+      }
+    },
+    "train_source2": {
+      "rows": 5034616,
+      "size_mb": 466.63,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ]
+    },
+    "train_source3": {
+      "rows": 5285603,
+      "size_mb": 480.37,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ]
+    },
+    "train_ground_truth": {
+      "rows": 2206821,
+      "size_mb": 121.13,
+      "columns": [
+        "source1_entity_id",
+        "matched_entity_ids"
+      ],
+      "singletons_pct": 5.6,
+      "median_matches_per_entity": 3
+    },
+    "test_source1": {
+      "rows": 1732544,
+      "size_mb": 166.91,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ],
+      "countries": {
+        "India": "46.6%",
+        "US": "38.4%",
+        "France": "15.0%"
+      }
+    },
+    "test_source2": {
+      "rows": 4887273,
+      "size_mb": 485.86,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ]
+    },
+    "test_source3": {
+      "rows": 5082316,
+      "size_mb": 482.56,
+      "columns": [
+        "entity_id",
+        "business_name",
+        "business_address",
+        "country"
+      ]
+    }
+  }
+}

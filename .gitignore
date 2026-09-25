@@ -1,0 +1,39 @@
+# Raw 2.4 GB Competition Datasets (Must NEVER be pushed to Git)
+student_resource/dataset/
+dataset/
+*.tsv
+*.csv
+
+# Unignore the small 1.4 MB mini-sample for quick teammate testing & AI usage
+!student_resource/chatgpt_sample/**/*.tsv
+
+# OS & Archive Junk
+__MACOSX/
+**/.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python Caches & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+
+# Model Weights & Large Checkpoints
+*.pt
+*.pth
+*.bin
+*.onnx
+*.safetensors
+
+# Submission Outputs (Can be large)
+output/*.tsv
+!output/.gitkeep
+
+# Temporary & Scratch Files
+scratch/
+sample_pairs.txt
+*.log
