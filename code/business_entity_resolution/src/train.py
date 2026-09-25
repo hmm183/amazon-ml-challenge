@@ -65,54 +65,75 @@ def train_lightgbm_model(
 
     return model
 
+def apply_decision_boundary(
+    df: pl.DataFrame,
+    probs: np.ndarray,
+    base_t: float,
+    margin_d: float,
+    s_gate: float,
+    all_s1_ids: Set[str]
+) -> Dict[str, Set[str]]:
+    """
+    Applies the mathematically optimal 3-stage decision boundary:
+      1. Base probability filter: prob >= base_t
+      2. Source-independent margin: prob >= (max_prob_for_source + margin_d)
+      3. Singleton gate: only keep matches for an entity if max_prob >= s_gate
+    """
+    scored = df.select(["source1_entity_id", "candidate_entity_id", "is_s2"]).with_columns(pl.Series("prob", probs))
+    max_scores = scored.group_by("source1_entity_id").agg(pl.col("prob").max().alias("max_prob"))
+    s1_max = dict(zip(max_scores["source1_entity_id"], max_scores["max_prob"]))
+
+    q = scored.filter(pl.col("prob") >= base_t)
+    s_max = q.group_by(["source1_entity_id", "is_s2"]).agg(pl.col("prob").max().alias("source_max_prob"))
+    q = q.join(s_max, on=["source1_entity_id", "is_s2"], how="left").filter(
+        pl.col("prob") >= (pl.col("source_max_prob") + margin_d)
+    )
+
+    preds: Dict[str, Set[str]] = {}
+    for r in q.iter_rows(named=True):
+        s1 = r["source1_entity_id"]
+        if s1_max.get(s1, 0.0) >= s_gate:
+            preds.setdefault(s1, set()).add(r["candidate_entity_id"])
+
+    for s in all_s1_ids:
+        if s not in preds:
+            preds[s] = set()
+
+    return preds
+
 def optimize_macro_f05_threshold(
     model: lgb.LGBMClassifier,
     val_features_df: pl.DataFrame,
     gt_dict: Dict[str, Set[str]],
-    all_s1_ids: Set[str],
-    threshold_range: np.ndarray = np.linspace(0.30, 0.80, 51)
-) -> Tuple[float, float, Dict]:
+    all_s1_ids: Set[str]
+) -> Tuple[float, float, float, float, Dict]:
     """
-    Simulates entity-level match predictions across a grid of probability thresholds
-    and selects the exact threshold T* that maximizes Macro F_0.5.
+    Simulates entity-level match predictions across base threshold, source margin,
+    and singleton gate parameters to select the configuration that maximizes Macro F_0.5.
     """
     X_val = val_features_df.select(FEATURE_COLUMNS).to_numpy()
     probs = model.predict_proba(X_val)[:, 1]
 
-    scored_df = val_features_df.select([
-        "source1_entity_id",
-        "candidate_entity_id"
-    ]).with_columns(pl.Series("prob", probs))
-
-    best_thresh = 0.50
+    best_cfg = (0.52, -0.20, 0.60)
     best_score = -1.0
     best_metrics = {}
 
-    print("[*] Tuning threshold for Macro F_0.5...")
-    for thresh in threshold_range:
-        # Filter candidate pairs exceeding threshold
-        passed = scored_df.filter(pl.col("prob") >= thresh)
-        grouped = (
-            passed
-            .group_by("source1_entity_id")
-            .agg(pl.col("candidate_entity_id").unique().alias("preds"))
-        )
+    print("[*] Tuning decision boundary (base_threshold x margin_delta x singleton_gate)...")
+    for base_t in [0.50, 0.52, 0.55, 0.58]:
+        for margin_d in [-0.20, -0.25]:
+            for s_gate in [0.58, 0.60, 0.65]:
+                preds = apply_decision_boundary(val_features_df, probs, base_t, margin_d, s_gate, all_s1_ids)
+                metrics = compute_macro_f05(preds, gt_dict, all_s1_ids)
+                score = metrics["macro_f05"]
 
-        pred_dict = {
-            r["source1_entity_id"]: set(r["preds"])
-            for r in grouped.iter_rows(named=True)
-        }
+                if score > best_score:
+                    best_score = score
+                    best_cfg = (base_t, margin_d, s_gate)
+                    best_metrics = metrics
 
-        metrics = compute_macro_f05(pred_dict, gt_dict, all_s1_ids)
-        score = metrics["macro_f05"]
-
-        if score > best_score:
-            best_score = score
-            best_thresh = float(thresh)
-            best_metrics = metrics
-
-    print(f"[+] Optimal Threshold: {best_thresh:.3f} | Best Macro F_0.5: {best_score:.4f}")
+    bt, md, sg = best_cfg
+    print(f"[+] Optimal Config: base_t={bt:.2f}, margin_d={md:.2f}, s_gate={sg:.2f} | Best Macro F_0.5: {best_score:.4f}")
     print(f"    Precision: {best_metrics['mean_precision']:.4f} | Recall: {best_metrics['mean_recall']:.4f}")
     print(f"    Singleton Accuracy: {best_metrics['singleton_accuracy']:.4f}")
 
-    return best_thresh, best_score, best_metrics
+    return bt, md, sg, best_score, best_metrics

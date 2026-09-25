@@ -1,0 +1,19 @@
+{
+  "gpu_device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "test_s1_entities": 2000,
+  "total_candidate_pool": 533060,
+  "macro_f05": 0.963533592776927,
+  "macro_precision": 0.9749690476190479,
+  "macro_recall": 0.9447249999999993,
+  "singleton_accuracy": 0.937984496124031,
+  "optimal_params": {
+    "alpha_nn": 0.35,
+    "base_thresh": 0.5,
+    "margin_delta": -0.25,
+    "singleton_gate": 0.6,
+    "val_f05": 0.964130188949516,
+    "val_prec": 0.9770297619047619,
+    "val_rec": 0.9397303571428564,
+    "val_sing": 0.9519230769230769
+  }
+}

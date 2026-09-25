@@ -1,0 +1,31 @@
+{
+  "n_s1_total": 50000,
+  "n_train_s1": 30000,
+  "n_val_s1": 10000,
+  "n_test_s1": 10000,
+  "candidate_pool_size": 1156529,
+  "test_blocking_recall": 98.53242813809042,
+  "best_hyperparams": {
+    "base_thresh": 0.56,
+    "margin_delta": -0.2,
+    "gate_thresh": 0.65
+  },
+  "val_metrics": {
+    "macro_f05": 0.9546911275210849,
+    "macro_precision": 0.971957261904762,
+    "macro_recall": 0.9232884487734487,
+    "singleton_accuracy": 0.9031657355679702
+  },
+  "test_metrics": {
+    "n_entities": 10000,
+    "n_singletons": 547,
+    "singleton_pct": 5.47,
+    "singleton_accuracy": 0.9159049360146252,
+    "total_true_links": 34615,
+    "total_predicted_links": 32284,
+    "total_correct_links": 31677,
+    "macro_precision": 0.9744714682539699,
+    "macro_recall": 0.9238587301587325,
+    "macro_f05": 0.9568729687705232
+  }
+}

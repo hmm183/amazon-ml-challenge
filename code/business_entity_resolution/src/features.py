@@ -80,6 +80,7 @@ FEATURE_COLUMNS = [
     "exact_name",
     "first_tok",
     "unit_mismatch",
+    "door_match",
     "post_match",
     "is_s2",
     "composite_sim",
@@ -105,6 +106,8 @@ def compute_pairwise_features(
     # Columns to select from S1 and S23
     s1_has_translit = "translit_name" in df_s1.columns
     s23_has_translit = "translit_name" in df_s23.columns
+    s1_has_door = "door_plot" in df_s1.columns
+    s23_has_door = "door_plot" in df_s23.columns
 
     s1_select = [
         pl.col("entity_id").alias("s1_id"),
@@ -117,6 +120,11 @@ def compute_pairwise_features(
     else:
         s1_select.append(pl.col("clean_name").alias("s1_tname"))
 
+    if s1_has_door:
+        s1_select.append(pl.col("door_plot").alias("s1_door"))
+    else:
+        s1_select.append(pl.lit("").alias("s1_door"))
+
     s23_select = [
         pl.col("entity_id").alias("s23_id"),
         pl.col("clean_name").alias("s23_name"),
@@ -127,6 +135,11 @@ def compute_pairwise_features(
         s23_select.append(pl.col("translit_name").alias("s23_tname"))
     else:
         s23_select.append(pl.col("clean_name").alias("s23_tname"))
+
+    if s23_has_door:
+        s23_select.append(pl.col("door_plot").alias("s23_door"))
+    else:
+        s23_select.append(pl.lit("").alias("s23_door"))
 
     merged = (
         cand_pairs_df
@@ -142,6 +155,8 @@ def compute_pairwise_features(
     tn2_l = merged["s23_tname"].to_list()
     p1_l = merged["s1_post"].to_list()
     p2_l = merged["s23_post"].to_list()
+    d1_l = merged["s1_door"].to_list()
+    d2_l = merged["s23_door"].to_list()
     cand_ids = merged["candidate_entity_id"].to_list()
 
     N = len(merged)
@@ -163,6 +178,7 @@ def compute_pairwise_features(
     exact_name = np.zeros(N, dtype=np.float32)
     first_tok = np.zeros(N, dtype=np.float32)
     unit_mismatch = np.zeros(N, dtype=np.float32)
+    door_match = np.zeros(N, dtype=np.float32)
     post_match = np.zeros(N, dtype=np.float32)
     is_s2 = np.zeros(N, dtype=np.float32)
 
@@ -170,6 +186,7 @@ def compute_pairwise_features(
         n1, n2 = n1_l[i], n2_l[i]
         a1, a2 = a1_l[i], a2_l[i]
         tn1, tn2 = tn1_l[i], tn2_l[i]
+        d1, d2 = d1_l[i], d2_l[i]
 
         # Standard Name similarities
         name_wr[i] = fuzz.WRatio(n1, n2) / 100.0
@@ -221,6 +238,10 @@ def compute_pairwise_features(
             else:
                 unit_mismatch[i] = -1.0
 
+        # Door/plot match
+        if d1 and d2 and d1 == d2:
+            door_match[i] = 1.0
+
         # Postal match
         p1, p2 = p1_l[i], p2_l[i]
         if p1 and p2:
@@ -248,6 +269,7 @@ def compute_pairwise_features(
         pl.Series("exact_name", exact_name),
         pl.Series("first_tok", first_tok),
         pl.Series("unit_mismatch", unit_mismatch),
+        pl.Series("door_match", door_match),
         pl.Series("post_match", post_match),
         pl.Series("is_s2", is_s2),
         (0.50 * pl.Series(tname_wr) + 0.35 * pl.Series(addr_tset) + 0.15 * pl.Series(dist_jacc)).alias("composite_sim")

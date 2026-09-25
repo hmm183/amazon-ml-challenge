@@ -1,0 +1,18 @@
+{
+  "best_epoch": 2,
+  "best_val_f05": 0.9749829885879665,
+  "best_alpha": 0.35,
+  "lgbm_baseline_f05": 0.9581188774537621,
+  "pure_xlm_f05": 0.46913340273950893,
+  "blend_stats": {
+    "macro_f05": 0.9749829885879665,
+    "precision": 0.9863130952380952,
+    "recall": 0.9504474206349207,
+    "singleton_acc": 0.9652173913043478
+  },
+  "decision_params": {
+    "base_thresh": 0.55,
+    "delta": -0.25,
+    "gate": 0.64
+  }
+}

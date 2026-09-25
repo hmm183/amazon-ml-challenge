@@ -1,0 +1,26 @@
+{
+  "model_name": "FacebookAI/xlm-roberta-base",
+  "test_entities": 2000,
+  "lightgbm_test_f05": 0.9610011442224061,
+  "lightgbm_stats": {
+    "macro_f05": 0.9610011442224061,
+    "precision": 0.9748732142857143,
+    "recall": 0.9390386904761905,
+    "singleton_acc": 0.9065420560747663
+  },
+  "final_test_f05": 0.9781878893840669,
+  "final_stats": {
+    "macro_f05": 0.9781878893840669,
+    "precision": 0.989480753968254,
+    "recall": 0.9532190476190476,
+    "singleton_acc": 0.9813084112149533
+  },
+  "delta": 0.017186745161660744,
+  "gate_verdict": "> 97.20% -> SERIOUS CANDIDATE FOR FINAL PIPELINE",
+  "best_alpha": 0.35,
+  "final_decision_params": {
+    "base_thresh": 0.45,
+    "delta": -0.25,
+    "gate": 0.64
+  }
+}

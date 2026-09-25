@@ -68,19 +68,49 @@ p_s23 = pl.concat([p_s2, p_s3], how="vertical_relaxed")
 s1_lookup = {r["entity_id"]: r for r in p_s1.iter_rows(named=True)}
 s23_lookup = {r["entity_id"]: r for r in p_s23.iter_rows(named=True)}
 
+def safe_s(v):
+    if v is None: return ""
+    return str(v).encode("ascii", errors="replace").decode("ascii")
+
+category_counts = {}
+for s1, c in list(missed):
+    r1 = s1_lookup.get(s1, {})
+    r2 = s23_lookup.get(c, {})
+    # Determine reason
+    p1 = r1.get('postal_code')
+    p2 = r2.get('postal_code')
+    c1 = r1.get('country')
+    c2 = r2.get('country')
+    
+    if c1 != c2:
+        cat = "Country mismatch"
+    elif not p1 or not p2:
+        cat = "Missing postal code"
+    elif p1 != p2:
+        cat = "Different postal code"
+    else:
+        cat = "Same postal code (Name/Addr low sim)"
+    category_counts[cat] = category_counts.get(cat, 0) + 1
+
+print("\n" + "="*50 + " MISSED PAIRS ROOT CAUSE BREAKDOWN " + "="*50)
+for cat, count in sorted(category_counts.items(), key=lambda x: x[1], reverse=True):
+    print(f"  {cat}: {count} ({count/len(missed)*100:.1f}%)")
+
+print("\n" + "="*50 + " FIRST 10 MISSED EXAMPLES " + "="*50)
 for s1, c in list(missed)[:10]:
     r1 = s1_lookup.get(s1, {})
     r2 = s23_lookup.get(c, {})
     print("-" * 50)
-    print(f"S1 ({s1}) [{r1.get('country')}]:")
-    print(f"  Raw Name:   {r1.get('business_name')}")
-    print(f"  Clean Name: {r1.get('clean_name')}")
-    print(f"  Raw Addr:   {r1.get('business_address')}")
-    print(f"  Clean Addr: {r1.get('clean_addr')}")
-    print(f"  Post:       {r1.get('postal_code')}")
-    print(f"Cand ({c}):")
-    print(f"  Raw Name:   {r2.get('business_name')}")
-    print(f"  Clean Name: {r2.get('clean_name')}")
-    print(f"  Raw Addr:   {r2.get('business_address')}")
-    print(f"  Clean Addr: {r2.get('clean_addr')}")
-    print(f"  Post:       {r2.get('postal_code')}")
+    print(f"S1 ({s1}) [{safe_s(r1.get('country'))}]:")
+    print(f"  Raw Name:   {safe_s(r1.get('business_name'))}")
+    print(f"  Clean Name: {safe_s(r1.get('clean_name'))}")
+    print(f"  Raw Addr:   {safe_s(r1.get('business_address'))}")
+    print(f"  Clean Addr: {safe_s(r1.get('clean_addr'))}")
+    print(f"  Post:       {safe_s(r1.get('postal_code'))}")
+    print(f"Cand ({c}) [{safe_s(r2.get('country'))}]:")
+    print(f"  Raw Name:   {safe_s(r2.get('business_name'))}")
+    print(f"  Clean Name: {safe_s(r2.get('clean_name'))}")
+    print(f"  Raw Addr:   {safe_s(r2.get('business_address'))}")
+    print(f"  Clean Addr: {safe_s(r2.get('clean_addr'))}")
+    print(f"  Post:       {safe_s(r2.get('postal_code'))}")
+

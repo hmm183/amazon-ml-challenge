@@ -18,38 +18,26 @@ from .preprocess import preprocess_dataframe
 from .blocking import run_blocking, export_candidate_pairs_tsv
 from .features import compute_pairwise_features
 from .evaluate import parse_ground_truth, compute_blocking_recall, compute_macro_f05
-from .train import label_candidate_features, train_lightgbm_model, optimize_macro_f05_threshold, FEATURE_COLUMNS
+from .train import label_candidate_features, train_lightgbm_model, optimize_macro_f05_threshold, apply_decision_boundary, FEATURE_COLUMNS
 
 def export_matching_results_tsv(
-    scored_candidates_df: pl.DataFrame,
-    threshold: float,
+    preds_dict: dict,
     all_s1_ids: list,
     output_path: str
 ):
     """
-    Exports final entity matches to matching_results.tsv at the optimal threshold T*.
+    Exports final entity matches to matching_results.tsv using the optimal decision boundary.
     Ensures:
       - Exactly one row per test Source 1 entity.
       - Singletons have empty matched_entity_ids.
       - No duplicate IDs.
     """
-    passed = scored_candidates_df.filter(pl.col("match_prob") >= threshold)
-    grouped = (
-        passed
-        .group_by("source1_entity_id")
-        .agg(pl.col("candidate_entity_id").unique().alias("matches"))
-    )
-
-    matches_map = {
-        row["source1_entity_id"]: ",".join(row["matches"])
-        for row in grouped.iter_rows(named=True)
-    }
-
     out_s1 = []
     out_matches = []
     for s1 in all_s1_ids:
         out_s1.append(s1)
-        out_matches.append(matches_map.get(s1, ""))
+        matches = sorted(list(preds_dict.get(s1, set())))
+        out_matches.append(",".join(matches))
 
     res_df = pl.DataFrame({
         "source1_entity_id": out_s1,
@@ -135,7 +123,7 @@ def run_experiment(
     print("\n--- Phase 4: LightGBM Model Training & F0.5 Optimization ---")
     model = train_lightgbm_model(train_feats, val_feats)
 
-    best_thresh, best_f05, best_val_metrics = optimize_macro_f05_threshold(
+    base_t, margin_d, s_gate, best_f05, best_val_metrics = optimize_macro_f05_threshold(
         model, val_feats, gt_val, val_s1_ids
     )
 
@@ -164,13 +152,13 @@ def run_experiment(
     X_test = test_feats.select(FEATURE_COLUMNS).to_numpy()
     test_probs = model.predict_proba(X_test)[:, 1]
 
-    scored_test = test_feats.select([
-        "source1_entity_id",
-        "candidate_entity_id"
-    ]).with_columns(pl.Series("match_prob", test_probs))
+    # Apply optimal decision boundary
+    test_preds = apply_decision_boundary(
+        test_feats, test_probs, base_t, margin_d, s_gate, set(all_test_s1_ids)
+    )
 
     # Export matching_results.tsv
-    export_matching_results_tsv(scored_test, best_thresh, all_test_s1_ids, str(OUT_MATCHING))
+    export_matching_results_tsv(test_preds, all_test_s1_ids, str(OUT_MATCHING))
 
     # 7. Validate with official validation script
     print("\n--- Phase 6: Running Official Validator ---")
@@ -187,7 +175,9 @@ def run_experiment(
     return {
         "blocking_recall": blocking_audit["blocking_recall"],
         "macro_f05": best_f05,
-        "best_threshold": best_thresh,
+        "base_threshold": base_t,
+        "margin_delta": margin_d,
+        "singleton_gate": s_gate,
         "val_metrics": best_val_metrics,
         "validator_passed": res.returncode == 0
     }

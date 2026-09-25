@@ -13,15 +13,15 @@ import scipy.sparse as sp
 def block_country_partition(
     df_s1: pl.DataFrame,
     df_s23: pl.DataFrame,
-    top_k: int = 25,
-    min_cosine: float = 0.10
+    top_k: int = 40,
+    min_cosine: float = 0.08
 ) -> pl.DataFrame:
     """
     Generates candidate pairs for a single country partition.
     Combines:
-      1. Full text TF-IDF char 3-gram cosine similarity (Name + Address)
-      2. Name-only TF-IDF char 3-gram cosine similarity (Prevents address noise dilution)
-      3. Exact postal code + name prefix (first 3 chars) match
+      1. Full text TF-IDF char 3-gram cosine similarity (Name + Transliteration + Address)
+      2. Name-only TF-IDF char 3-gram cosine similarity (Combined canonical & transliterated name)
+      3. Address-only TF-IDF char 3-gram cosine similarity
     """
     if len(df_s1) == 0 or len(df_s23) == 0:
         return pl.DataFrame({
@@ -33,7 +33,7 @@ def block_country_partition(
     s1_ids = df_s1["entity_id"].to_numpy()
     s23_ids = df_s23["entity_id"].to_numpy()
 
-    # --- Pass 1: Full text TF-IDF ---
+    # --- Pass 1: Full text TF-IDF (Name + Transliteration + Address) ---
     corpus_s23_full = df_s23["text_full"].to_list()
     corpus_s1_full = df_s1["text_full"].to_list()
 
@@ -55,9 +55,11 @@ def block_country_partition(
     for r, c, d in zip(cx_full.row, cx_full.col, cx_full.data):
         pairs_dict[(r, c)] = float(d)
 
-    # --- Pass 2: Name-only TF-IDF (catches landmark/address noise) ---
-    corpus_s23_name = df_s23["clean_name"].to_list()
-    corpus_s1_name = df_s1["clean_name"].to_list()
+    # --- Pass 2: Combined Name TF-IDF (clean_name + translit_name) ---
+    # Guarantees cross-script matching (e.g. English S1 vs Devanagari/Bengali S2/S3)
+    name_col = "name_combined" if "name_combined" in df_s1.columns else "clean_name"
+    corpus_s23_name = df_s23[name_col].to_list()
+    corpus_s1_name = df_s1[name_col].to_list()
 
     vec_name = TfidfVectorizer(
         analyzer="char_wb",
@@ -69,7 +71,7 @@ def block_country_partition(
     X_s23_name = vec_name.fit_transform(corpus_s23_name)
     X_s1_name = vec_name.transform(corpus_s1_name)
 
-    sim_name = sp_matmul_topn(X_s1_name, X_s23_name.T.tocsr(), top_n=10, threshold=0.20)
+    sim_name = sp_matmul_topn(X_s1_name, X_s23_name.T.tocsr(), top_n=20, threshold=0.12)
     cx_name = sim_name.tocoo()
 
     for r, c, d in zip(cx_name.row, cx_name.col, cx_name.data):
@@ -78,7 +80,7 @@ def block_country_partition(
         if key not in pairs_dict or score > pairs_dict[key]:
             pairs_dict[key] = score
 
-    # --- Pass 3: Address-only TF-IDF (solves cross-script transliteration, e.g. Kannada/Hindi name with English address) ---
+    # --- Pass 3: Address-only TF-IDF ---
     corpus_s23_addr = df_s23["clean_addr"].to_list()
     corpus_s1_addr = df_s1["clean_addr"].to_list()
 
@@ -92,7 +94,7 @@ def block_country_partition(
     X_s23_addr = vec_addr.fit_transform(corpus_s23_addr)
     X_s1_addr = vec_addr.transform(corpus_s1_addr)
 
-    sim_addr = sp_matmul_topn(X_s1_addr, X_s23_addr.T.tocsr(), top_n=10, threshold=0.25)
+    sim_addr = sp_matmul_topn(X_s1_addr, X_s23_addr.T.tocsr(), top_n=15, threshold=0.18)
     cx_addr = sim_addr.tocoo()
 
     for r, c, d in zip(cx_addr.row, cx_addr.col, cx_addr.data):
@@ -130,13 +132,14 @@ def run_blocking(
     df_s1: pl.DataFrame,
     df_s2: pl.DataFrame,
     df_s3: pl.DataFrame,
-    top_k: int = 25
+    top_k: int = 40
 ) -> pl.DataFrame:
     """
     Partitions by country (US, India, France) and runs blocking independently for each.
-    Combines S2 and S3 candidate sources.
+    Combines S2 and S3 candidate sources with dual-source quota allocation.
     """
     countries = df_s1["country"].unique().to_list()
+
 
     all_cands = []
     for country in countries:

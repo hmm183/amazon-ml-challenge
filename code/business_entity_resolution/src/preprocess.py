@@ -19,9 +19,25 @@ def safe_transliterate(val: str) -> str:
     if not val:
         return ""
     try:
-        return unidecode(str(val)).lower().strip()
+        res = unidecode(str(val)).lower().strip()
+        # Collapse repeated letters from Indic mapping (dd -> d, tt -> t, etc.)
+        res = re.sub(r"([a-z])\1+", r"\1", res)
+        # Remove legal suffixes from transliteration
+        res = re.sub(LEGAL_SUFFIXES, " ", res)
+        res = re.sub(r"\s+", " ", res).strip()
+        return res
     except Exception:
         return str(val).lower().strip()
+
+def extract_door_or_plot(addr: str) -> str:
+    if not addr:
+        return ""
+    m = re.search(r"\b([a-z]?\d{1,4}[-/]?[a-z\d]{0,4})\b", addr.lower())
+    if m:
+        val = m.group(1).replace("-", "").replace("/", "")
+        if len(val) >= 2 and any(c.isdigit() for c in val):
+            return val
+    return ""
 
 def preprocess_dataframe(df_or_path) -> pl.DataFrame:
     """
@@ -86,15 +102,18 @@ def preprocess_dataframe(df_or_path) -> pl.DataFrame:
           .alias("postal_code")
     ])
 
-    # 6. Transliterated text for multi-lingual cross-script matching
+    # 6. Transliterated text for multi-lingual cross-script matching (with phonetic collapse)
     df = df.with_columns([
-        pl.col("clean_name").map_elements(safe_transliterate, return_dtype=pl.Utf8).alias("translit_name"),
-        pl.col("clean_addr").map_elements(safe_transliterate, return_dtype=pl.Utf8).alias("translit_addr")
+        pl.col("raw_name").map_elements(safe_transliterate, return_dtype=pl.Utf8).alias("translit_name"),
+        pl.col("clean_addr").map_elements(safe_transliterate, return_dtype=pl.Utf8).alias("translit_addr"),
+        pl.col("clean_addr").map_elements(extract_door_or_plot, return_dtype=pl.Utf8).alias("door_plot")
     ])
 
-    # Combined text for TF-IDF (incorporates canonical, transliterated, and address tokens)
+    # Combined representations for TF-IDF
     df = df.with_columns([
-        (pl.col("clean_name") + " " + pl.col("translit_name") + " " + pl.col("clean_addr")).alias("text_full")
+        (pl.col("clean_name") + " " + pl.col("translit_name")).str.strip_chars().alias("name_combined"),
+        (pl.col("clean_name") + " " + pl.col("translit_name") + " " + pl.col("clean_addr") + " " + pl.col("translit_addr")).alias("text_full")
     ])
 
     return df
+

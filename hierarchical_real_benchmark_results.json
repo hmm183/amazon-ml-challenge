@@ -1,0 +1,17 @@
+{
+  "test_s1_entities": 2000,
+  "total_candidate_pool": 533060,
+  "macro_f05": 0.962834940706517,
+  "macro_precision": 0.9747261904761907,
+  "macro_recall": 0.9440035714285708,
+  "singleton_accuracy": 0.9302325581395349,
+  "optimal_params": {
+    "base_thresh": 0.54,
+    "margin_delta": -0.25,
+    "singleton_gate": 0.6,
+    "val_f05": 0.964466269783599,
+    "val_prec": 0.9780130952380951,
+    "val_rec": 0.9373283730158724,
+    "val_sing": 0.9711538461538461
+  }
+}

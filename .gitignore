@@ -37,3 +37,4 @@ output/*.tsv
 scratch/
 sample_pairs.txt
 *.log
+*.parquet
