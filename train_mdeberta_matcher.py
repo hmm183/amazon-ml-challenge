@@ -95,7 +95,7 @@ print(f"[+] Text dictionaries indexed: S1={len(s1_map):,}, S2={len(s2_map):,}, S
 # 2. Strict Entity-Disjoint Train / Validation Split
 # -----------------------------------------------------------------------------
 print("\n[Step 2/6] Performing Strict Entity-Disjoint Train/Val Partition...", flush=True)
-all_cands_df = pl.read_parquet("cache_all_cands_50k.parquet")
+all_cands_df = pl.read_parquet("cache_feat_train_50k.parquet")
 
 unique_s1_entities = np.array(all_cands_df["source1_entity_id"].unique().to_list())
 np.random.seed(42)
