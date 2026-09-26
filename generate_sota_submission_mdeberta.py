@@ -274,7 +274,7 @@ for country in countries:
 
         # Features
         t_f0 = time.perf_counter()
-        feats_chunk = compute_pairwise_features(p_s1_chunk, p_s23, cands_chunk)
+        feats_chunk = compute_pairwise_features(cands_chunk, p_s1_chunk, p_s23)
         X_feat = feats_chunk.select(FEATURE_COLUMNS).to_numpy()
         p_lgbm = lgb_model.predict_proba(X_feat)[:, 1].astype(np.float32)
         t_feat = time.perf_counter() - t_f0
