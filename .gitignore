@@ -4,9 +4,6 @@ dataset/
 *.tsv
 *.csv
 
-# Unignore the small 1.4 MB mini-sample for quick teammate testing & AI usage
-!student_resource/chatgpt_sample/**/*.tsv
-
 # OS & Archive Junk
 __MACOSX/
 **/.DS_Store

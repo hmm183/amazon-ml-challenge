@@ -50,22 +50,17 @@ This directory contains the self-contained, end-to-end entity resolution pipelin
 pip install -r requirements.txt
 ```
 
-### Quick Run on Mini-Sample (10 seconds)
-```bash
-python run.py --sample
-```
-
-### Full Run on Competition Dataset
+### Run on Competition Dataset (`student_resource/dataset`)
 ```bash
 python run.py --full
 ```
 
 ### Validation
-To verify formatting and pass criteria:
+To verify formatting and pass criteria against a competition test split:
 ```bash
 python ../../student_resource/utils/validate_submission.py \
     --matching ../../output/matching_results.tsv \
     --candidate ../../output/candidate_pairs.tsv \
-    --test-dir ../../student_resource/chatgpt_sample/test \
+    --test-dir ../../student_resource/dataset/test \
     --check-ids
 ```

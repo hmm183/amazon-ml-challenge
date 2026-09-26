@@ -8,7 +8,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 STUDENT_RESOURCE_DIR = PROJECT_ROOT / "student_resource"
 DATASET_DIR = STUDENT_RESOURCE_DIR / "dataset"
-SAMPLE_DIR = STUDENT_RESOURCE_DIR / "chatgpt_sample"
+SAMPLE_DIR = DATASET_DIR
 OUTPUT_DIR = PROJECT_ROOT / "output"
 
 # Ensure output directory exists
