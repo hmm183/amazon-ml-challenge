@@ -46,7 +46,7 @@ EVAL_BATCH_SIZE = 64
 GRAD_ACCUM_STEPS = 2
 LEARNING_RATE = 2.0e-5
 WEIGHT_DECAY = 0.01
-NUM_EPOCHS = 3
+NUM_EPOCHS = 10
 MAX_SEQ_LEN = 192
 VAL_ENTITIES_CAP = 10000  # 10k disjoint entities for validation holdout
 
@@ -132,8 +132,8 @@ if not PAIRS_CACHE.exists():
         p_s23 = preprocess_dataframe(s23_c)
 
         vec = TfidfVectorizer(ngram_range=(1, 2), min_df=3, max_df=0.40, sublinear_tf=True)
-        X_s23 = vec.fit_transform(p_s23["full_text"].to_list())
-        X_s1 = vec.transform(p_s1["full_text"].to_list())
+        X_s23 = vec.fit_transform(p_s23["text_full"].to_list())
+        X_s1 = vec.transform(p_s1["text_full"].to_list())
 
         sim = sp_matmul_topn(X_s1, X_s23.T.tocsr(), top_n=10, threshold=0.15, n_threads=16)
         cx = sim.tocoo()
@@ -341,8 +341,15 @@ for epoch in range(1, NUM_EPOCHS + 1):
         best_val_f05 = val_f05
         best_tau = optimal_tau
         best_epoch = epoch
+        patience_counter = 0
         print(f"  [+] NEW BEST MODEL! Saving Checkpoint -> {CHECKPOINT_PATH}\n", flush=True)
         torch.save(neural_model.state_dict(), CHECKPOINT_PATH)
+    else:
+        patience_counter += 1
+        print(f"  [-] Validation score did not improve (Best: {best_val_f05*100:.2f}% at Epoch {best_epoch}). Patience: {patience_counter}/2\n", flush=True)
+        if patience_counter >= 2 and epoch >= 3:
+            print(f"[*] Early stopping triggered at Epoch {epoch}. Best model is from Epoch {best_epoch}.", flush=True)
+            break
 
 print(f"\n[+] Full-Scale Training Completed in {(time.perf_counter() - start_train)/60:.2f} mins! Best Val F0.5: {best_val_f05*100:.2f}%\n", flush=True)
 
