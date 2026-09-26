@@ -67,6 +67,17 @@ print(f"[*] Model:           {MODEL_NAME} | SeqLen: {MAX_SEQ_LEN} | Epochs: {NUM
 print(f"[*] Pairs Cache:     {PAIRS_CACHE}", flush=True)
 print("=" * 80, flush=True)
 
+def preprocess_in_chunks(df: pl.DataFrame, chunk_size=250000) -> pl.DataFrame:
+    chunks = []
+    n = len(df)
+    for i in range(0, n, chunk_size):
+        ch = df.slice(i, min(chunk_size, n - i))
+        p_ch = preprocess_dataframe(ch).select(["entity_id", "text_full"])
+        chunks.append(p_ch)
+        del ch, p_ch
+        gc.collect()
+    return pl.concat(chunks)
+
 # -----------------------------------------------------------------------------
 # 1. Chunked Stream Mining (Full 2.2M Training Entities)
 # -----------------------------------------------------------------------------
@@ -124,12 +135,13 @@ if not PAIRS_CACHE.exists():
         print(f"[+] Total True Positives for {country}: {len(df_pos_country):,}", flush=True)
         all_pairs_chunks.append(df_pos_country)
 
-        # 2. Preprocess S23 & Fit TF-IDF Vectorizer
-        print("[*] Preprocessing S2+S3 and fitting TF-IDF matrix...", flush=True)
-        p_s23 = preprocess_dataframe(s23_raw)
+        # 2. Preprocess S23 in 250k chunks to keep RAM < 1GB
+        print(f"[*] Preprocessing S2+S3 ({len(s23_raw):,} rows) in 250k chunks...", flush=True)
+        p_s23 = preprocess_in_chunks(s23_raw, chunk_size=250000)
         del s2_raw, s3_raw, s23_raw
         gc.collect()
 
+        print("[*] Vectorizing S2+S3 with TF-IDF...", flush=True)
         vec = TfidfVectorizer(ngram_range=(1, 2), min_df=3, max_df=0.40, sublinear_tf=True)
         X_s23_T = vec.fit_transform(p_s23["text_full"].to_list()).T.tocsr()
         s23_ids_arr = p_s23["entity_id"].to_numpy()
