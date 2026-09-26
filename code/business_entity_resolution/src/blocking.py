@@ -14,7 +14,7 @@ def block_country_partition(
     df_s1: pl.DataFrame,
     df_s23: pl.DataFrame,
     top_k: int = 40,
-    min_cosine: float = 0.08
+    min_cosine: float = 0.14
 ) -> pl.DataFrame:
     """
     Generates candidate pairs for a single country partition.
@@ -40,82 +40,34 @@ def block_country_partition(
     vec_full = TfidfVectorizer(
         analyzer="char_wb",
         ngram_range=(3, 3),
-        min_df=2,
-        max_df=0.45,
+        min_df=5,
+        max_df=0.20,
         sublinear_tf=True
     )
     X_s23_full = vec_full.fit_transform(corpus_s23_full)
     X_s1_full = vec_full.transform(corpus_s1_full)
+    sim_full = sp_matmul_topn(X_s1_full, X_s23_full.T.tocsr(), top_n=top_k, threshold=min_cosine, n_threads=16)
 
-    # Top-K dot product via sparse_dot_topn C++ engine
-    sim_full = sp_matmul_topn(X_s1_full, X_s23_full.T.tocsr(), top_n=top_k, threshold=min_cosine)
-    cx_full = sim_full.tocoo()
-
-    pairs_dict: Dict[Tuple[int, int], float] = {}
-    for r, c, d in zip(cx_full.row, cx_full.col, cx_full.data):
-        pairs_dict[(r, c)] = float(d)
-
-    # --- Pass 2: Combined Name TF-IDF (clean_name + translit_name) ---
-    # Guarantees cross-script matching (e.g. English S1 vs Devanagari/Bengali S2/S3)
+    # --- Pass 2: Combined Name TF-IDF ---
     name_col = "name_combined" if "name_combined" in df_s1.columns else "clean_name"
-    corpus_s23_name = df_s23[name_col].to_list()
-    corpus_s1_name = df_s1[name_col].to_list()
-
-    vec_name = TfidfVectorizer(
-        analyzer="char_wb",
-        ngram_range=(3, 3),
-        min_df=2,
-        max_df=0.45,
-        sublinear_tf=True
-    )
-    X_s23_name = vec_name.fit_transform(corpus_s23_name)
-    X_s1_name = vec_name.transform(corpus_s1_name)
-
-    sim_name = sp_matmul_topn(X_s1_name, X_s23_name.T.tocsr(), top_n=20, threshold=0.12)
-    cx_name = sim_name.tocoo()
-
-    for r, c, d in zip(cx_name.row, cx_name.col, cx_name.data):
-        key = (r, c)
-        score = float(d) * 0.90  # slight discount for name-only
-        if key not in pairs_dict or score > pairs_dict[key]:
-            pairs_dict[key] = score
+    vec_name = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 3), min_df=5, max_df=0.20, sublinear_tf=True)
+    X_s23_name = vec_name.fit_transform(df_s23[name_col].to_list())
+    X_s1_name = vec_name.transform(df_s1[name_col].to_list())
+    sim_name = sp_matmul_topn(X_s1_name, X_s23_name.T.tocsr(), top_n=20, threshold=0.15, n_threads=16)
 
     # --- Pass 3: Address-only TF-IDF ---
-    corpus_s23_addr = df_s23["clean_addr"].to_list()
-    corpus_s1_addr = df_s1["clean_addr"].to_list()
+    vec_addr = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 3), min_df=5, max_df=0.20, sublinear_tf=True)
+    X_s23_addr = vec_addr.fit_transform(df_s23["clean_addr"].to_list())
+    X_s1_addr = vec_addr.transform(df_s1["clean_addr"].to_list())
+    sim_addr = sp_matmul_topn(X_s1_addr, X_s23_addr.T.tocsr(), top_n=15, threshold=0.20, n_threads=16)
 
-    vec_addr = TfidfVectorizer(
-        analyzer="char_wb",
-        ngram_range=(3, 3),
-        min_df=2,
-        max_df=0.45,
-        sublinear_tf=True
-    )
-    X_s23_addr = vec_addr.fit_transform(corpus_s23_addr)
-    X_s1_addr = vec_addr.transform(corpus_s1_addr)
-
-    sim_addr = sp_matmul_topn(X_s1_addr, X_s23_addr.T.tocsr(), top_n=15, threshold=0.18)
-    cx_addr = sim_addr.tocoo()
-
-    for r, c, d in zip(cx_addr.row, cx_addr.col, cx_addr.data):
-        key = (r, c)
-        score = float(d) * 0.85  # slight discount for address-only
-        if key not in pairs_dict or score > pairs_dict[key]:
-            pairs_dict[key] = score
-
-    # Convert coordinate pairs to entity IDs
-    rows = []
-    cols = []
-    scores = []
-    for (r, c), s in pairs_dict.items():
-        rows.append(s1_ids[r])
-        cols.append(s23_ids[c])
-        scores.append(s)
+    # Fast element-wise maximum in C++ (scipy sparse)
+    sim_combined = sim_full.maximum(sim_name * 0.90).maximum(sim_addr * 0.85).tocoo()
 
     cand_df = pl.DataFrame({
-        "source1_entity_id": pl.Series(rows, dtype=pl.Utf8),
-        "candidate_entity_id": pl.Series(cols, dtype=pl.Utf8),
-        "blocking_score": pl.Series(scores, dtype=pl.Float32)
+        "source1_entity_id": s1_ids[sim_combined.row],
+        "candidate_entity_id": s23_ids[sim_combined.col],
+        "blocking_score": sim_combined.data.astype(np.float32)
     })
 
     # Rank and keep top_k per source1_entity_id
